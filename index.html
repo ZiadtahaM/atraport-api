@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>atraport-api</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:48px 24px}
+h1{font-size:2rem;margin:0 0 8px}
+.desc{color:#9da7b3;font-size:1.1rem;margin:0 0 8px}
+.forknote{background:#1c2129;border:1px solid #30363d;border-radius:8px;padding:10px 14px;color:#9da7b3;font-size:.9rem;margin:16px 0}
+.forknote a{color:#6ea8fe}
+article{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:24px 28px;margin-top:20px}
+article h1,article h2,article h3{margin-top:1.2em}
+article a{color:#6ea8fe}
+article img{max-width:100%}
+article pre{background:#0d1117;padding:12px;border-radius:8px;overflow-x:auto}
+article code{background:#1c2129;padding:2px 6px;border-radius:4px;font-size:.9em}
+article pre code{background:none;padding:0}
+footer{margin-top:28px;font-size:.95rem}
+footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radius:8px;padding:10px 16px;display:inline-block}
+</style></head><body><main>
+<h1>atraport-api</h1>
+<p class="desc">AstraPort API - NestJS backend with rate limiting, caching, error handling, and </p>
+<div class="forknote">This is a fork of <a href="https://github.com/redux-space/atraport-api">redux-space/atraport-api</a>, kept for reference and contributions. It is not an original project.</div>
+<article><h1>AstraPort API</h1>
+<p>Minimal scaffold for AstraPort API (NestJS)</p>
+<h2>Getting started</h2>
+<p>Install and run in development:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm install
+npm run start:dev</pre></div>
+<p>Run tests:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm <span class="pl-c1">test</span></pre></div>
+<h2>Rate limiting</h2>
+<p>All HTTP endpoints are protected by combined per-IP and per-user limits. Public<br>
+requests use the IP policy; authenticated requests must satisfy both policies.<br>
+Token-bucket and sliding-window algorithms are supported, and the most<br>
+restrictive active policy is reported in:</p>
+<ul>
+<li><code class="notranslate">X-RateLimit-Limit</code></li>
+<li><code class="notranslate">X-RateLimit-Remaining</code></li>
+<li><code class="notranslate">X-RateLimit-Reset</code> (Unix timestamp in seconds)</li>
+<li><code class="notranslate">X-RateLimit-Scope</code></li>
+<li><code class="notranslate">Retry-After</code> on rejected requests</li>
+</ul>
+<p>Rejected requests return HTTP <code class="notranslate">429</code> with code <code class="notranslate">RATE_LIMIT_EXCEEDED</code>. Metrics are<br>
+included in <code class="notranslate">/metrics</code>, and administrators can retrieve the aggregate report at<br>
+<code class="notranslate">GET /monitoring/rate-limits</code>.</p>
+<h3>Configuration</h3>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Variable</th>
+<th align="right">Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_ENABLED</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Enables global rate limiting</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_FAIL_OPEN</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Allows requests if the limiter itself fails</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_IP_LIMIT</code></td>
+<td align="right"><code class="notranslate">100</code></td>
+<td>Per-IP capacity</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_IP_WINDOW_MS</code></td>
+<td align="right"><code class="notranslate">60000</code></td>
+<td>Per-IP refill/window duration</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_IP_ALGORITHM</code></td>
+<td align="right"><code class="notranslate">token-bucket</code></td>
+<td>Per-IP algorithm</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_USER_LIMIT</code></td>
+<td align="right"><code class="notranslate">300</code></td>
+<td>Per-user capacity</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_USER_WINDOW_MS</code></td>
+<td align="right"><code class="notranslate">60000</code></td>
+<td>Per-user refill/window duration</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_USER_ALGORITHM</code></td>
+<td align="right"><code class="notranslate">sliding-window</code></td>
+<td>Per-user algorithm</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_ENDPOINTS_JSON</code></td>
+<td align="right"><code class="notranslate">{}</code></td>
+<td>Endpoint policy map (see below)</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_WHITELIST_IPS</code></td>
+<td align="right">empty</td>
+<td>Comma-separated trusted IPs</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_WHITELIST_USER_IDS</code></td>
+<td align="right">empty</td>
+<td>Comma-separated trusted user IDs</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_WHITELIST_API_KEYS</code></td>
+<td align="right">empty</td>
+<td>Comma-separated trusted API keys</td>
+</tr>
+<tr>
+<td><code class="notranslate">RATE_LIMIT_TRUST_PROXY</code></td>
+<td align="right">unset</td>
+<td>Express proxy hop count or trusted subnet</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Endpoint selectors may include an HTTP method and a trailing <code class="notranslate">*</code> wildcard:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">RATE_LIMIT_ENDPOINTS_JSON=<span class="pl-s"><span class="pl-pds">'</span>{</span>
+<span class="pl-s">  "POST /auth/login": {</span>
+<span class="pl-s">    "limit": 5,</span>
+<span class="pl-s">    "windowMs": 60000,</span>
+<span class="pl-s">    "algorithm": "sliding-window",</span>
+<span class="pl-s">    "scope": "ip"</span>
+<span class="pl-s">  },</span>
+<span class="pl-s">  "/ai/*": {</span>
+<span class="pl-s">    "limit": 20,</span>
+<span class="pl-s">    "windowMs": 60000,</span>
+<span class="pl-s">    "algorithm": "token-bucket",</span>
+<span class="pl-s">    "scope": "user"</span>
+<span class="pl-s">  }</span>
+<span class="pl-s">}<span class="pl-pds">'</span></span></pre></div>
+<p>Only set <code class="notranslate">RATE_LIMIT_TRUST_PROXY</code> when the API is behind a trusted proxy that<br>
+removes client-supplied forwarding headers. A value of <code class="notranslate">1</code> is typical for one<br>
+reverse-proxy hop.</p>
+<p>Individual controllers or handlers can override or skip the configured policy:</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">RateLimit</span><span class="pl-kos">,</span> <span class="pl-v">SkipRateLimit</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'./rate-limit'</span><span class="pl-kos">;</span>
+
+@<span class="pl-v">RateLimit</span><span class="pl-kos">(</span><span class="pl-kos">{</span>
+  <span class="pl-c1">limit</span>: <span class="pl-c1">10</span><span class="pl-kos">,</span>
+  <span class="pl-c1">windowMs</span>: <span class="pl-c1">60_000</span><span class="pl-kos">,</span>
+  <span class="pl-c1">algorithm</span>: <span class="pl-s">'sliding-window'</span><span class="pl-kos">,</span>
+  <span class="pl-c1">scope</span>: <span class="pl-s">'user'</span><span class="pl-kos">,</span>
+<span class="pl-kos">}</span><span class="pl-kos">)</span>
+@<span class="pl-v">Post</span><span class="pl-kos">(</span><span class="pl-s">'expensive-operation'</span><span class="pl-kos">)</span>
+<span class="pl-s1">runExpensiveOperation</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-kos">{</span><span class="pl-kos">}</span>
+
+@<span class="pl-v">SkipRateLimit</span><span class="pl-kos">(</span><span class="pl-kos">)</span>
+@<span class="pl-v">Get</span><span class="pl-kos">(</span><span class="pl-s">'internal-probe'</span><span class="pl-kos">)</span>
+<span class="pl-s1">internalProbe</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-kos">{</span><span class="pl-kos">}</span></pre></div>
+<p>The default store is process-local and prunes inactive clients automatically.<br>
+For a horizontally scaled deployment, route a client consistently to one<br>
+instance or replace the limiter store with a shared atomic backend.</p>
+<h2>Caching</h2>
+<p>A multi-layer cache (in-memory L1 + optional Redis L2) lives in <code class="notranslate">src/cache/</code>.<br>
+Lookups hit memory first, fall back to Redis, and populate the memory layer on<br>
+a Redis hit. Redis failures are non-fatal: the memory layer keeps serving and a<br>
+warning is logged once.</p>
+<h3>Usage</h3>
+<p>Cache a service method by injecting <code class="notranslate">CacheService</code> as <code class="notranslate">cacheService</code> and adding<br>
+<code class="notranslate">@Cached()</code> (keys are derived from class, method, and serialized arguments):</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">Injectable</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'@nestjs/common'</span><span class="pl-kos">;</span>
+<span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">CacheService</span><span class="pl-kos">,</span> <span class="pl-v">Cached</span><span class="pl-kos">,</span> <span class="pl-v">InvalidateCache</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'../cache'</span><span class="pl-kos">;</span>
+
+@<span class="pl-v">Injectable</span><span class="pl-kos">(</span><span class="pl-kos">)</span>
+<span class="pl-k">export</span> <span class="pl-k">class</span> <span class="pl-smi">PortfolioService</span> <span class="pl-kos">{</span>
+  <span class="pl-en">constructor</span><span class="pl-kos">(</span><span class="pl-k">public</span> <span class="pl-s1">cacheService</span>: <span class="pl-smi">CacheService</span><span class="pl-kos">)</span> <span class="pl-kos">{</span><span class="pl-kos">}</span>
+
+  @<span class="pl-v">Cached</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">ttl</span>: <span class="pl-c1">30_000</span> <span class="pl-kos">}</span><span class="pl-kos">)</span>
+  <span class="pl-k">async</span> <span class="pl-en">getSummary</span><span class="pl-kos">(</span><span class="pl-s1">id</span>: <span class="pl-smi">string</span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+    <span class="pl-c">// Expensive query; result is cached for 30s.</span>
+  <span class="pl-kos">}</span>
+
+  @<span class="pl-v">InvalidateCache</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-c">// clears this class's cached entries on mutation</span>
+  <span class="pl-k">async</span> <span class="pl-en">refresh</span><span class="pl-kos">(</span><span class="pl-s1">id</span>: <span class="pl-smi">string</span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+    <span class="pl-c">// Write path; invalidates stale data.</span>
+  <span class="pl-kos">}</span>
+<span class="pl-kos">}</span></pre></div>
+<p>Opt an HTTP handler into conditional caching (ETag / Last-Modified):</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">ConditionalCache</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'../cache'</span><span class="pl-kos">;</span>
+
+@<span class="pl-v">ConditionalCache</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">maxAge</span>: <span class="pl-c1">30_000</span> <span class="pl-kos">}</span><span class="pl-kos">)</span>
+@<span class="pl-v">Get</span><span class="pl-kos">(</span><span class="pl-s">'portfolio/summary'</span><span class="pl-kos">)</span>
+<span class="pl-en">getSummary</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+  <span class="pl-k">return</span> <span class="pl-smi">this</span><span class="pl-kos">.</span><span class="pl-c1">portfolioService</span><span class="pl-kos">.</span><span class="pl-en">getSummary</span><span class="pl-kos">(</span><span class="pl-s">'main'</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-kos">}</span></pre></div>
+<p>Responses include <code class="notranslate">ETag</code> and <code class="notranslate">Last-Modified</code>; repeat requests with a matching<br>
+<code class="notranslate">If-None-Match</code> receive <code class="notranslate">304 Not Modified</code>.</p>
+<p>When a cache miss in L1 (memory) hits in L2 (Redis), the entry is promoted<br>
+back into L1 with its <strong>remaining TTL</strong> from Redis — not the default TTL.<br>
+This ensures entries with shorter TTLs don't outlive their intended freshness.</p>
+<p>Register warmup producers at startup with <code class="notranslate">cacheService.registerWarmup(key, producer, ttl?)</code><br>
+or define static warm keys via <code class="notranslate">CACHE_WARM_KEYS_JSON</code>. Warming runs in the<br>
+background during bootstrap and on demand at <code class="notranslate">POST /monitoring/cache/warm</code>.</p>
+<h3>Configuration</h3>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Variable</th>
+<th align="right">Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">CACHE_ENABLED</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Master switch for the cache layer</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_DEFAULT_TTL_MS</code></td>
+<td align="right"><code class="notranslate">60000</code></td>
+<td>Default TTL when none is provided</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_MEMORY_MAX_KEYS</code></td>
+<td align="right"><code class="notranslate">10000</code></td>
+<td>In-memory entry limit (least-recently-used eviction)</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_ENABLED</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Enables the Redis (L2) backend</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_HOST</code></td>
+<td align="right"><code class="notranslate">127.0.0.1</code></td>
+<td>Redis host</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_PORT</code></td>
+<td align="right"><code class="notranslate">6379</code></td>
+<td>Redis port</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_PASSWORD</code></td>
+<td align="right">unset</td>
+<td>Redis password</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_DB</code></td>
+<td align="right"><code class="notranslate">0</code></td>
+<td>Redis logical database</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_REDIS_PREFIX</code></td>
+<td align="right"><code class="notranslate">astraport:cache:</code></td>
+<td>Key prefix for Redis entries</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_WARM_ENABLED</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Enables cache warming</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_WARM_ON_STARTUP</code></td>
+<td align="right"><code class="notranslate">true</code></td>
+<td>Warms registered keys during bootstrap</td>
+</tr>
+<tr>
+<td><code class="notranslate">CACHE_WARM_KEYS_JSON</code></td>
+<td align="right"><code class="notranslate">{}</code></td>
+<td>Static warm keys, e.g. <code class="notranslate">{"config:limits":{"value":20,"ttl":60000}}</code></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Cache hit/miss/set/invalidation/warmup counters are exposed on <code class="notranslate">/metrics</code>, and<br>
+administrators can inspect live statistics, trigger warming, or clear the cache<br>
+at <code class="notranslate">GET/POST/DELETE /monitoring/cache</code>.</p>
+<p>Build and run production image:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm run build
+docker build -t astraport-api <span class="pl-c1">.</span>
+docker run -p 3000:3000 astraport-api</pre></div>
+<hr>
+<h2>Centralized Error Handling &amp; Logging</h2>
+<p>All error handling and structured logging lives in <code class="notranslate">src/logging/</code>.</p>
+<h3>Architecture</h3>
+<pre class="notranslate"><code class="notranslate">src/logging/
+├── errors/                   # Custom error classes
+│   ├── base.error.ts         # BaseAppError abstract class
+│   └── app.errors.ts         # Domain-specific errors
+├── filters/
+│   └── global-exception.filter.ts   # Catches ALL exceptions globally
+├── interceptors/
+│   └── http-logging.interceptor.ts  # Request/response logging + timing
+├── middleware/
+│   └── correlation-id.middleware.ts # x-correlation-id header per request
+├── services/
+│   ├── app-logger.service.ts        # Winston-based structured logger
+│   └── error-tracking.service.ts   # Sentry integration
+├── utils/
+│   ├── redact.util.ts               # Sensitive data redaction
+│   └── performance.decorator.ts    # @TrackPerformance() method decorator
+└── logging.module.ts               # Global NestJS module
+</code></pre>
+<h3>Custom Error Classes</h3>
+<p>Throw typed errors from anywhere in the app for consistent HTTP responses:</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span>
+  <span class="pl-v">ValidationError</span><span class="pl-kos">,</span>
+  <span class="pl-v">AuthenticationError</span><span class="pl-kos">,</span>
+  <span class="pl-v">AuthorizationError</span><span class="pl-kos">,</span>
+  <span class="pl-v">ResourceNotFoundError</span><span class="pl-kos">,</span>
+  <span class="pl-v">ConflictError</span><span class="pl-kos">,</span>
+  <span class="pl-v">BusinessLogicError</span><span class="pl-kos">,</span>
+  <span class="pl-v">RateLimitError</span><span class="pl-kos">,</span>
+  <span class="pl-v">ExternalServiceError</span><span class="pl-kos">,</span>
+  <span class="pl-v">InternalError</span><span class="pl-kos">,</span>
+  <span class="pl-v">PortfolioError</span><span class="pl-kos">,</span>
+  <span class="pl-v">InsufficientBalanceError</span><span class="pl-kos">,</span>
+<span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'./logging/errors'</span><span class="pl-kos">;</span>
+
+<span class="pl-c">// 404</span>
+<span class="pl-k">throw</span> <span class="pl-k">new</span> <span class="pl-v">ResourceNotFoundError</span><span class="pl-kos">(</span><span class="pl-s">'Portfolio'</span><span class="pl-kos">,</span> <span class="pl-s1">portfolioId</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+
+<span class="pl-c">// 422 — business rule violation</span>
+<span class="pl-k">throw</span> <span class="pl-k">new</span> <span class="pl-v">PortfolioError</span><span class="pl-kos">(</span><span class="pl-s">'Cannot rebalance a locked portfolio'</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+
+<span class="pl-c">// 502 — downstream service failed</span>
+<span class="pl-k">throw</span> <span class="pl-k">new</span> <span class="pl-v">ExternalServiceError</span><span class="pl-kos">(</span><span class="pl-s">'StellarHorizon'</span><span class="pl-kos">,</span> <span class="pl-s">'Timeout after 30s'</span><span class="pl-kos">)</span><span class="pl-kos">;</span></pre></div>
+<p>All errors expose:</p>
+<ul>
+<li><code class="notranslate">statusCode</code> — used by the global filter to set the HTTP response status</li>
+<li><code class="notranslate">code</code> — machine-readable string identifier returned in the JSON response</li>
+<li><code class="notranslate">isOperational</code> — <code class="notranslate">true</code> for expected errors (4xx), <code class="notranslate">false</code> for programming errors (5xx)</li>
+<li><code class="notranslate">context</code> — optional object with structured debugging metadata</li>
+</ul>
+<h3>Request Correlation IDs</h3>
+<p>Every request automatically gets a <code class="notranslate">x-correlation-id</code> header. If the client sends<br>
+one it is reused; otherwise a UUID v4 is generated. The ID is:</p>
+<ul>
+<li>Attached to <code class="notranslate">req.correlationId</code></li>
+<li>Echoed back in the response header</li>
+<li>Included in every log line for that request</li>
+</ul>
+<h3>Structured Logging</h3>
+<p>Inject <code class="notranslate">AppLoggerService</code> instead of NestJS's built-in <code class="notranslate">Logger</code>:</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">AppLoggerService</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'../logging/services/app-logger.service'</span><span class="pl-kos">;</span>
+
+@<span class="pl-v">Injectable</span><span class="pl-kos">(</span><span class="pl-kos">)</span>
+<span class="pl-k">export</span> <span class="pl-k">class</span> <span class="pl-smi">MyService</span> <span class="pl-kos">{</span>
+  <span class="pl-en">constructor</span><span class="pl-kos">(</span><span class="pl-k">private</span> <span class="pl-k">readonly</span> <span class="pl-s1">logger</span>: <span class="pl-smi">AppLoggerService</span><span class="pl-kos">)</span> <span class="pl-kos">{</span><span class="pl-kos">}</span>
+
+  <span class="pl-k">async</span> <span class="pl-en">doWork</span><span class="pl-kos">(</span><span class="pl-s1">correlationId</span>: <span class="pl-smi">string</span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+    <span class="pl-smi">this</span><span class="pl-kos">.</span><span class="pl-c1">logger</span><span class="pl-kos">.</span><span class="pl-en">info</span><span class="pl-kos">(</span><span class="pl-s">'Starting work'</span><span class="pl-kos">,</span> <span class="pl-kos">{</span> correlationId<span class="pl-kos">,</span> <span class="pl-c1">service</span>: <span class="pl-s">'MyService'</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+    <span class="pl-smi">this</span><span class="pl-kos">.</span><span class="pl-c1">logger</span><span class="pl-kos">.</span><span class="pl-en">logPerformance</span><span class="pl-kos">(</span><span class="pl-s">'doWork'</span><span class="pl-kos">,</span> <span class="pl-c1">120</span><span class="pl-kos">,</span> <span class="pl-kos">{</span> correlationId <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+    <span class="pl-smi">this</span><span class="pl-kos">.</span><span class="pl-c1">logger</span><span class="pl-kos">.</span><span class="pl-en">logError</span><span class="pl-kos">(</span><span class="pl-k">new</span> <span class="pl-v">Error</span><span class="pl-kos">(</span><span class="pl-s">'oops'</span><span class="pl-kos">)</span><span class="pl-kos">,</span> <span class="pl-kos">{</span> correlationId <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+  <span class="pl-kos">}</span>
+<span class="pl-kos">}</span></pre></div>
+<p>Log transports:</p>
+<ul>
+<li><strong>Console</strong> — coloured text in development, JSON in production</li>
+<li><strong><code class="notranslate">logs/application-YYYY-MM-DD.log</code></strong> — all levels, rotated daily, 14-day retention</li>
+<li><strong><code class="notranslate">logs/error-YYYY-MM-DD.log</code></strong> — errors only, rotated daily, 30-day retention</li>
+</ul>
+<p>Environment variables:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">LOG_LEVEL</code></td>
+<td><code class="notranslate">info</code></td>
+<td>Minimum log level</td>
+</tr>
+<tr>
+<td><code class="notranslate">LOG_DIR</code></td>
+<td><code class="notranslate">logs</code></td>
+<td>Directory for rotating log files</td>
+</tr>
+<tr>
+<td><code class="notranslate">NODE_ENV</code></td>
+<td><code class="notranslate">development</code></td>
+<td>Controls log format (JSON in <code class="notranslate">production</code>)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h3>Performance Monitoring</h3>
+<p>Use the <code class="notranslate">@TrackPerformance()</code> decorator on any service method:</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-v">TrackPerformance</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'../logging/utils/performance.decorator'</span><span class="pl-kos">;</span>
+
+@<span class="pl-v">Injectable</span><span class="pl-kos">(</span><span class="pl-kos">)</span>
+<span class="pl-k">export</span> <span class="pl-k">class</span> <span class="pl-smi">MyService</span> <span class="pl-kos">{</span>
+  <span class="pl-en">constructor</span><span class="pl-kos">(</span><span class="pl-k">private</span> <span class="pl-k">readonly</span> <span class="pl-s1">logger</span>: <span class="pl-smi">AppLoggerService</span><span class="pl-kos">)</span> <span class="pl-kos">{</span><span class="pl-kos">}</span>
+
+  @<span class="pl-v">TrackPerformance</span><span class="pl-kos">(</span><span class="pl-kos">)</span>
+  <span class="pl-k">async</span> <span class="pl-en">expensiveQuery</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-kos">{</span> <span class="pl-s1">…</span> <span class="pl-kos">}</span>
+<span class="pl-kos">}</span></pre></div>
+<p>This logs <code class="notranslate">[PERF] MyService.expensiveQuery completed in Xms</code> automatically.</p>
+<h3>Sensitive Data Redaction</h3>
+<p>Passwords, tokens, API keys, and other secrets are automatically stripped from<br>
+request bodies and log metadata before writing. The default redacted keys are:<br>
+<code class="notranslate">password</code>, <code class="notranslate">token</code>, <code class="notranslate">secret</code>, <code class="notranslate">apiKey</code>, <code class="notranslate">authorization</code>, <code class="notranslate">privateKey</code>,<br>
+<code class="notranslate">creditCard</code>, <code class="notranslate">cvv</code>, <code class="notranslate">ssn</code>, <code class="notranslate">mnemonic</code>, <code class="notranslate">seed</code>, and several aliases.</p>
+<p>Use the utility directly when needed:</p>
+<div class="highlight highlight-source-ts"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-kos">{</span> <span class="pl-s1">redactSensitiveData</span><span class="pl-kos">,</span> <span class="pl-s1">redactUrlParams</span> <span class="pl-kos">}</span> <span class="pl-k">from</span> <span class="pl-s">'../logging/utils/redact.util'</span><span class="pl-kos">;</span>
+
+<span class="pl-k">const</span> <span class="pl-s1">safe</span> <span class="pl-c1">=</span> <span class="pl-en">redactSensitiveData</span><span class="pl-kos">(</span><span class="pl-kos">{</span> <span class="pl-c1">user</span>: <span class="pl-s">'alice'</span><span class="pl-kos">,</span> <span class="pl-c1">password</span>: <span class="pl-s">'hunter2'</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-c">// =&gt; { user: 'alice', password: '[REDACTED]' }</span></pre></div>
+<h3>Error Tracking (Sentry)</h3>
+<p>Set <code class="notranslate">SENTRY_DSN</code> in your environment to enable Sentry reporting. Programming errors<br>
+(<code class="notranslate">isOperational = false</code>) are automatically captured. Operational errors (expected<br>
+4xx) are not sent to keep Sentry noise-free.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">SENTRY_DSN=https://xxxx@sentry.io/project-id
+SENTRY_TRACES_SAMPLE_RATE=0.1   <span class="pl-c"><span class="pl-c">#</span> optional, default 0.1</span>
+APP_VERSION=1.2.3               <span class="pl-c"><span class="pl-c">#</span> optional, sets the release tag</span></pre></div>
+<hr>
+<h2>Rebalancing schedules</h2>
+<p>The API now includes rebalancing schedule management under the <code class="notranslate">/api/rebalancing</code> route:</p>
+<ul>
+<li><code class="notranslate">POST /api/rebalancing/schedule</code></li>
+<li><code class="notranslate">GET /api/rebalancing/schedule/:portfolioId</code></li>
+<li><code class="notranslate">PUT /api/rebalancing/schedule/:portfolioId</code></li>
+<li><code class="notranslate">DELETE /api/rebalancing/schedule/:portfolioId</code></li>
+<li><code class="notranslate">GET /api/rebalancing/execution-history/:portfolioId</code></li>
+<li><code class="notranslate">GET /api/rebalancing/next-execution/:portfolioId</code></li>
+<li><code class="notranslate">POST /api/rebalancing/execute-now</code></li>
+<li><code class="notranslate">POST /api/rebalancing/validate-schedule</code></li>
+</ul>
+<p>Example payload:</p>
+<div class="highlight highlight-source-json"><pre class="notranslate">{
+  <span class="pl-ent">"portfolioId"</span>: <span class="pl-s"><span class="pl-pds">"</span>portfolio-1<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"enabled"</span>: <span class="pl-c1">true</span>,
+  <span class="pl-ent">"intervalMinutes"</span>: <span class="pl-c1">30</span>,
+  <span class="pl-ent">"startAt"</span>: <span class="pl-s"><span class="pl-pds">"</span>2026-07-23T10:00:00.000Z<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"timezone"</span>: <span class="pl-s"><span class="pl-pds">"</span>UTC<span class="pl-pds">"</span></span>
+}</pre></div>
+<h2>API documentation</h2>
+<ul>
+<li>Swagger UI: <a href="http://localhost:3000/docs" rel="nofollow">http://localhost:3000/docs</a></li>
+<li>ReDoc: <a href="http://localhost:3000/docs/redoc" rel="nofollow">http://localhost:3000/docs/redoc</a></li>
+<li>OpenAPI spec: ./openapi.json</li>
+<li>Generated SDK stub: ./generated-client.ts</li>
+</ul>
+<h3>Regenerate docs</h3>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm run build
+npm run generate:docs</pre></div></article>
+<footer><a href="https://github.com/ZiadtahaM/atraport-api">View on GitHub</a></footer>
+</main></body></html>
